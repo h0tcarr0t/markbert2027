@@ -2,40 +2,532 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#000000">
     <title>Seating Chart | M&R 2027</title>
+    <link rel="icon" href="../favicon.png" type="image/png">
+    <link rel="preload" href="seating_chart_web.webp" as="image" fetchpriority="high">
+    <link href="https://fonts.googleapis.com/css2?family=Raleway:wght@300;700&display=swap" rel="stylesheet">
     <style>
         * {
+            margin: 0;
+            padding: 0;
             box-sizing: border-box;
         }
 
         html, body {
-            width: 100%;
             height: 100%;
-            margin: 0;
+            overflow: hidden;
+            background: #000000;
+            color: #ffffff;
+            font-family: 'Raleway', sans-serif;
         }
 
-        body {
-            display: grid;
-            place-items: center;
-            background: #19001E;
-            color: #FFF8A8;
-            font-family: "Raleway", Arial, sans-serif;
-            text-align: center;
-            padding: 24px;
+        .page {
+            position: relative;
+            height: 100vh;
+            height: 100dvh;
         }
 
-        h1 {
-            margin: 0;
-            font-size: clamp(2rem, 6vw, 3rem);
+        /* Floats over the chart rather than sitting above it, so the image runs
+           behind the field and shows through its translucent fill. */
+        .search {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 2;
+            max-width: 480px;
+            margin: 0 auto;
+            padding: calc(env(safe-area-inset-top, 0px) + 16px) 16px 12px;
+        }
+
+        .visually-hidden {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip: rect(0 0 0 0);
+            white-space: nowrap;
+        }
+
+        /* Matches the RSVP widget's field, in white instead of yellow. Kept at
+           16px or above, or iOS zooms the whole page when the field is focused. */
+        .field {
+            position: relative;
+        }
+
+        /* Right padding leaves room for the clear button laid over the end. */
+        #guest-name {
+            display: block;
+            width: 100%;
+            padding: 0.65rem 3rem 0.65rem 0.9rem;
+            border: 1px solid #ffffff;
+            border-radius: 6px;
+            background: rgba(0, 0, 0, 0.7);
+            color: #ffffff;
+            caret-color: #ffffff;
+            font-family: 'Raleway', sans-serif;
+            font-size: 1.2rem;
+            font-weight: 300;
+            line-height: 1.5;
+            -webkit-appearance: none;
+            appearance: none;
+        }
+
+        #guest-name:focus {
+            outline: none;
+        }
+
+        /* Firefox dims placeholders on its own, so opacity is pinned and the
+           50% lives in the colour instead. */
+        #guest-name::placeholder {
+            color: rgba(255, 255, 255, 0.5);
+            opacity: 1;
+        }
+
+        /* Sized well past the drawn X, so it is an easy target for a thumb. */
+        #clear-name {
+            position: absolute;
+            top: 0;
+            right: 0;
+            bottom: 0;
+            width: 3rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 0;
+            background: transparent;
+            color: #ffffff;
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        #clear-name[hidden] {
+            display: none;
+        }
+
+        #clear-name svg {
+            width: 18px;
+            height: 18px;
+        }
+
+        #guest-list {
+            position: absolute;
+            top: 100%;
+            left: 16px;
+            right: 16px;
+            max-height: 50vh;
+            max-height: 50dvh;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            list-style: none;
+            border: 1px solid rgba(255, 255, 255, 0.35);
+            border-radius: 6px;
+            background: rgba(0, 0, 0, 0.88);
+            -webkit-backdrop-filter: blur(12px);
+            backdrop-filter: blur(12px);
+        }
+
+        #guest-list[hidden] {
+            display: none;
+        }
+
+        #guest-list li {
+            padding: 0.7rem 0.9rem;
+            font-size: 1.1rem;
+            font-weight: 300;
+            line-height: 1.3;
+            cursor: pointer;
+        }
+
+        #guest-list li + li {
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        #guest-list li strong {
             font-weight: 700;
-            letter-spacing: 0.04em;
-            text-transform: uppercase;
+        }
+
+        #guest-list li.is-active {
+            background: rgba(255, 255, 255, 0.14);
+        }
+
+        #guest-list li.is-empty {
+            color: rgba(255, 255, 255, 0.5);
+            cursor: default;
+        }
+
+        .stage {
+            position: absolute;
+            inset: 0;
+            overflow: hidden;
+        }
+
+        /* Laid out at the image's real size and scaled down into view, so a
+           zoomed cube is drawn from full-resolution pixels rather than
+           blown up from a thumbnail. */
+        #chart {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 4096px;
+            height: 4096px;
+            max-width: none;
+            transform-origin: 0 0;
+            will-change: transform;
+            opacity: 0;
+            transition: opacity 400ms ease;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-user-drag: none;
+        }
+
+        #chart.is-loaded {
+            opacity: 1;
+        }
+
+        #chart.is-moving {
+            transition:
+                transform 1100ms cubic-bezier(0.65, 0, 0.35, 1),
+                opacity 400ms ease;
         }
     </style>
 </head>
 <body>
-    <h1>Under Construction</h1>
+    <div class="page">
+        <div class="search">
+            <label class="visually-hidden" for="guest-name">Type your name</label>
+            <div class="field">
+                <input
+                    id="guest-name"
+                    type="text"
+                    placeholder="Type Your Name"
+                    autocomplete="off"
+                    autocorrect="off"
+                    autocapitalize="words"
+                    spellcheck="false"
+                    enterkeyhint="search"
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-controls="guest-list"
+                    aria-expanded="false"
+                >
+                <button id="clear-name" type="button" aria-label="Clear name" hidden>
+                    <svg viewBox="0 0 18 18" aria-hidden="true">
+                        <path d="M3 3 L15 15 M15 3 L3 15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/>
+                    </svg>
+                </button>
+            </div>
+            <ul id="guest-list" role="listbox" hidden></ul>
+        </div>
+        <div class="stage" id="stage">
+            <img
+                id="chart"
+                src="seating_chart_web.webp"
+                width="4096"
+                height="4096"
+                alt="Seating chart: each table is a flower, with its guests listed on the sides of that flower's cube"
+                decoding="async"
+                draggable="false"
+            >
+        </div>
+    </div>
+
+    <script>
+        const CHART_SIZE = 4096;
+
+        // Where each flower's cube sits in the chart image, in image pixels:
+        // the x of its front vertical edge, and the y of the front corner of its
+        // top face. The cubes sit on a regular grid, so both are shared by
+        // columns and rows.
+        const ROW_FRONT_Y = [600, 1506, 2420, 3318];
+        const CUBE_POSITIONS = {
+            'Anthurium':         [471, 0],
+            'Dancing Lady':      [1101, 0],
+            'Bird of Paradise':  [1731, 0],
+            'Moth Orchid':       [2361, 0],
+            'Forked Fern':       [2991, 0],
+            'Boat Orchid':       [3621, 0],
+            'Hanging Fern':      [786, 1],
+            "Rabbit's Foot":     [1416, 1],
+            'Elephant Ear':      [2046, 1],
+            'Blue Vanda':        [2676, 1],
+            'Lobster Claws':     [3306, 1],
+            'Wild Banana':       [471, 2],
+            'Chinese Evergreen': [1101, 2],
+            'Venus Slipper':     [1731, 2],
+            'Fishtail Fern':     [2361, 2],
+            'Shell Ginger':      [2991, 2],
+            'Crissie':           [3621, 2],
+            'Bittersweet Vine':  [786, 3],
+            'China Root':        [1416, 3],
+            'Birds Nest Fern':   [2046, 3],
+            '高山杜鵑':           [2676, 3],
+            '石斛蘭':             [3306, 3]
+        };
+        // A cube's box, measured from those two points: its plant above, both
+        // named faces below, and the full width of the two faces.
+        const CUBE_HALF_WIDTH = 330;
+        const CUBE_ABOVE_FRONT = 560;
+        const CUBE_BELOW_FRONT = 760;
+
+        const FULL_VIEW_FILL = 0.96;
+        const CUBE_VIEW_FILL = 0.94;
+
+        const input = document.getElementById('guest-name');
+        const clearButton = document.getElementById('clear-name');
+        const list = document.getElementById('guest-list');
+        const stage = document.getElementById('stage');
+        const search = document.querySelector('.search');
+        const chart = document.getElementById('chart');
+
+        let guests = [];
+        let matches = [];
+        let activeIndex = -1;
+        // Flower currently zoomed to, or null for the whole chart.
+        let currentFlower = null;
+        let lastStageSize = '';
+
+        // Case and accents ignored, so "eremal" still finds "Erëmal".
+        function normalize(text) {
+            return text
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toLowerCase()
+                .replace(/\s+/g, ' ');
+        }
+
+        function cubeBox(flower) {
+            const position = CUBE_POSITIONS[flower];
+            if (!position) {
+                return null;
+            }
+            const [frontX, row] = position;
+            const frontY = ROW_FRONT_Y[row];
+            return {
+                x: frontX - CUBE_HALF_WIDTH,
+                y: frontY - CUBE_ABOVE_FRONT,
+                width: CUBE_HALF_WIDTH * 2,
+                height: CUBE_ABOVE_FRONT + CUBE_BELOW_FRONT
+            };
+        }
+
+        // Scale and offset that fit the given part of the image into the stage,
+        // centred in the space below the search field. The image still runs up
+        // behind the field; it just never frames anything underneath it.
+        function viewFor(box, fill) {
+            const stageRect = stage.getBoundingClientRect();
+            const top = search.getBoundingClientRect().bottom - stageRect.top;
+            const width = stageRect.width;
+            const height = stageRect.height - top;
+            const scale = Math.min(width / box.width, height / box.height) * fill;
+            return {
+                scale,
+                x: width / 2 - (box.x + box.width / 2) * scale,
+                y: top + height / 2 - (box.y + box.height / 2) * scale
+            };
+        }
+
+        function applyView(animate) {
+            const box = currentFlower && cubeBox(currentFlower);
+            const view = box
+                ? viewFor(box, CUBE_VIEW_FILL)
+                : viewFor({ x: 0, y: 0, width: CHART_SIZE, height: CHART_SIZE }, FULL_VIEW_FILL);
+
+            chart.classList.toggle('is-moving', animate);
+            if (!animate) {
+                // Committed before the transition can come back on, otherwise
+                // a resize would animate.
+                void chart.offsetWidth;
+            }
+            chart.style.transform =
+                `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.scale})`;
+        }
+
+        function setListOpen(open) {
+            list.hidden = !open;
+            input.setAttribute('aria-expanded', String(open));
+            if (!open) {
+                activeIndex = -1;
+                input.removeAttribute('aria-activedescendant');
+            }
+        }
+
+        function renderList(query) {
+            list.replaceChildren();
+
+            if (matches.length === 0) {
+                const empty = document.createElement('li');
+                empty.className = 'is-empty';
+                empty.textContent = 'No matching names';
+                list.append(empty);
+                return;
+            }
+
+            matches.forEach((guest, index) => {
+                const item = document.createElement('li');
+                item.id = `guest-option-${index}`;
+                item.setAttribute('role', 'option');
+                item.dataset.index = String(index);
+                if (index === activeIndex) {
+                    item.classList.add('is-active');
+                    item.setAttribute('aria-selected', 'true');
+                }
+                // Bold the part already typed. Matching is by prefix, so it is
+                // always the first query.length characters.
+                const typed = guest.name.slice(0, query.length);
+                const rest = guest.name.slice(query.length);
+                const strong = document.createElement('strong');
+                strong.textContent = typed;
+                item.append(strong, document.createTextNode(rest));
+                list.append(item);
+            });
+        }
+
+        function updateMatches() {
+            clearButton.hidden = input.value === '';
+            const query = input.value.replace(/^\s+/, '');
+            if (query === '') {
+                matches = [];
+                setListOpen(false);
+                // Emptying the field is a way back to the whole chart.
+                if (currentFlower !== null) {
+                    currentFlower = null;
+                    applyView(true);
+                }
+                return;
+            }
+
+            const needle = normalize(query);
+            matches = guests.filter((guest) => normalize(guest.name).startsWith(needle));
+            activeIndex = -1;
+            renderList(query);
+            setListOpen(true);
+        }
+
+        function setActive(index) {
+            activeIndex = index;
+            list.querySelectorAll('li[role="option"]').forEach((item) => {
+                const isActive = Number(item.dataset.index) === index;
+                item.classList.toggle('is-active', isActive);
+                item.setAttribute('aria-selected', String(isActive));
+                if (isActive) {
+                    item.scrollIntoView({ block: 'nearest' });
+                    input.setAttribute('aria-activedescendant', item.id);
+                }
+            });
+        }
+
+        function selectGuest(guest) {
+            input.value = guest.name;
+            clearButton.hidden = false;
+            setListOpen(false);
+            // Puts the keyboard away on phones, so the zoom has the whole screen.
+            input.blur();
+            if (guest.flower !== currentFlower) {
+                currentFlower = guest.flower;
+                applyView(true);
+            }
+        }
+
+        input.addEventListener('input', updateMatches);
+
+        // Back to the whole chart with the cursor in place, ready for the next
+        // name. Focused on the way in, so phones bring the keyboard straight up.
+        clearButton.addEventListener('click', () => {
+            input.value = '';
+            input.focus();
+            updateMatches();
+        });
+
+        input.addEventListener('keydown', (event) => {
+            const listOpen = !list.hidden && matches.length > 0;
+            switch (event.key) {
+                case 'ArrowDown':
+                    if (listOpen) {
+                        event.preventDefault();
+                        setActive(Math.min(activeIndex + 1, matches.length - 1));
+                    }
+                    break;
+                case 'ArrowUp':
+                    if (listOpen) {
+                        event.preventDefault();
+                        setActive(Math.max(activeIndex - 1, 0));
+                    }
+                    break;
+                case 'Enter':
+                    event.preventDefault();
+                    if (matches.length > 0 && !list.hidden) {
+                        selectGuest(matches[Math.max(activeIndex, 0)]);
+                    }
+                    break;
+                case 'Escape':
+                    setListOpen(false);
+                    break;
+                default:
+                    break;
+            }
+        });
+
+        // Keeps focus in the field on desktop, so the click below still lands
+        // on the item rather than the field blurring out from under it.
+        list.addEventListener('mousedown', (event) => {
+            event.preventDefault();
+        });
+
+        list.addEventListener('click', (event) => {
+            const item = event.target.closest('li[role="option"]');
+            if (item) {
+                selectGuest(matches[Number(item.dataset.index)]);
+            }
+        });
+
+        document.addEventListener('pointerdown', (event) => {
+            if (!event.target.closest('.search')) {
+                setListOpen(false);
+            }
+        });
+
+        function stageSize() {
+            const { width, height } = stage.getBoundingClientRect();
+            return `${Math.round(width)}x${Math.round(height)}`;
+        }
+
+        // Only re-fits on a real change of size: iOS fires resize as the
+        // address bar moves, and an unchanged stage needs nothing.
+        window.addEventListener('resize', () => {
+            const size = stageSize();
+            if (size !== lastStageSize) {
+                lastStageSize = size;
+                applyView(false);
+            }
+        });
+
+        function showChart() {
+            chart.classList.add('is-loaded');
+        }
+
+        applyView(false);
+        lastStageSize = stageSize();
+        if (chart.complete) {
+            showChart();
+        } else {
+            chart.addEventListener('load', showChart, { once: true });
+        }
+
+        fetch('guests.json')
+            .then((response) => response.json())
+            .then((data) => {
+                guests = data.slice().sort((a, b) => a.name.localeCompare(b.name));
+                // Anything typed while the list was still loading.
+                if (input.value.trim() !== '') {
+                    updateMatches();
+                }
+            })
+            .catch((error) => {
+                console.error('[seating] could not load guest list', error);
+            });
+    </script>
 </body>
 </html>

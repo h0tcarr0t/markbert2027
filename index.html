@@ -389,6 +389,14 @@
             line-height: 1.5;
         }
 
+        /* Same button under the venue rather than the widget, so there is no
+           dead space to absorb, and it lines up with the h2 text above it. */
+        #content .guide-button.table-button {
+            --guide-gap: 0;
+
+            margin-left: 10px;
+        }
+
         /* Desktop: the first section wraps at the RSVP widget's right edge. The
            widget lays out at --rsvp-layout-width, then paints at 0.9 scale from
            its own left edge and sits 15px further left again, so its right edge
@@ -584,6 +592,13 @@
                 --guide-gap: 1.5rem;
             }
 
+            /* Headings drop their indent on mobile, so this follows them. */
+            #content .guide-button.table-button {
+                --guide-gap: 0;
+
+                margin-left: 0;
+            }
+
             #rsvp-widget,
             #rsvp-widget * {
                 font-size: var(--m-p) !important;
@@ -702,6 +717,9 @@
             <h1 class="no-dot"><a href="https://landezine-award.com/the-brick-yard-33-13/" target="_blank">BRICK YARD 33</a></h1>
             <h1 class="no-dot chinese-text"><a href="https://landezine-award.com/the-brick-yard-33-13/" target="_blank">美軍俱樂部</a></h1>
             <h2>Taipei, Taiwan</h2>
+            <!-- Hidden until the wedding day: remove these comment markers to show it.
+            <a class="guide-button table-button" href="seating/">Find Your Table</a>
+            -->
             <hr class="section-divider">
             <h2 class="rsvp-note">Please RSVP below if you have not already</h2>
             <h2 class="rsvp-note">請在下方輸入您的姓名，並點選「Find your invite!」按鈕以回覆出席</h2>
